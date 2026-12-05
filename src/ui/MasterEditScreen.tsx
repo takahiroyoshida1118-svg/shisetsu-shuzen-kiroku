@@ -4,6 +4,7 @@ import { db, type MasterItem } from '../db';
 import {
   addMaster,
   deleteMaster,
+  isLinkedMaster,
   MASTER_LABELS,
   moveMaster,
   renameMaster,
@@ -13,10 +14,11 @@ import {
 import { navigate, useLive } from '../lib/hooks';
 import { showToast } from './Toast';
 
-const FIELD = { schools: 'schoolId', buildings: 'buildingId', staff: 'staffId', categories: 'categoryId' } as const;
+const FIELD = { schools: 'schoolId', buildings: 'buildingId', staff: 'staffId', categories: 'categoryId', vendors: null } as const;
 
 export function MasterEditScreen({ kind, schoolId }: { kind: MasterKind; schoolId?: number }) {
   const label = MASTER_LABELS[kind];
+  const linked = isLinkedMaster(kind);
   const data = useLive(async () => {
     const items: MasterItem[] =
       kind === 'buildings'
@@ -26,9 +28,12 @@ export function MasterEditScreen({ kind, schoolId }: { kind: MasterKind; schoolI
     // 各項目が何件の記録で使われているか
     const usage = new Map<number, number>();
     const buildingCount = new Map<number, number>();
+    const field = FIELD[kind];
+    // 業者は名前でつながっているので、名前 → id に置き換えて数える
+    const vendorIdByName = new Map(items.map((i) => [i.name, i.id!]));
     await db.records.each((r) => {
-      const id = r[FIELD[kind]];
-      usage.set(id, (usage.get(id) ?? 0) + 1);
+      const id = field ? r[field] : vendorIdByName.get(r.vendorName);
+      if (id != null) usage.set(id, (usage.get(id) ?? 0) + 1);
     });
     if (kind === 'schools') await db.buildings.each((b) => buildingCount.set(b.schoolId, (buildingCount.get(b.schoolId) ?? 0) + 1));
     return { items, school, usage, buildingCount };
@@ -74,7 +79,10 @@ export function MasterEditScreen({ kind, schoolId }: { kind: MasterKind; schoolI
       <section class="card">
         <h2>{kind === 'buildings' ? `${data.school!.name} の校舎` : `${label}の一覧`}</h2>
         <p class="muted">
-          ▲▼で並べ替え、「編集」で名前の変更・非表示・削除ができます。名前を変えると、過去の記録も新しい名前で表示されます。
+          ▲▼で並べ替え、「編集」で名前の変更・非表示・削除ができます。
+          {linked
+            ? '名前を変えると、過去の記録も新しい名前で表示されます。'
+            : 'ここで名前を変えたり削除したりしても、過去の記録の業者名は変わりません。'}
         </p>
         {error && <p class="field-error" role="alert">⚠ {error}</p>}
 
@@ -111,12 +119,12 @@ export function MasterEditScreen({ kind, schoolId }: { kind: MasterKind; schoolI
                       >
                         {item.active ? '非表示にする' : '再表示する'}
                       </button>
-                      <button type="button" class="btn btn-small btn-danger" style="flex:1" disabled={used > 0} onClick={() => remove(item)}>
+                      <button type="button" class="btn btn-small btn-danger" style="flex:1" disabled={linked && used > 0} onClick={() => remove(item)}>
                         削除
                       </button>
                     </div>
                     <p class="field-hint">
-                      {used > 0
+                      {linked && used > 0
                         ? `記録${used}件で使われているため削除できません。使わなくなった場合は「非表示」にすると、入力時の選択肢に出なくなります。`
                         : '「非表示」にすると入力時の選択肢に出なくなります（あとで再表示できます）。'}
                     </p>

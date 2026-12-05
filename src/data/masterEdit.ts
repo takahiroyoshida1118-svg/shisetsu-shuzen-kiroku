@@ -1,23 +1,32 @@
-// マスタ（学校・校舎・担当者・分類）の追加・名前変更・並べ替え・非表示・削除
+// マスタ（学校・校舎・担当者・分類・業者）の追加・名前変更・並べ替え・非表示・削除
 import type { AppDB, Building, MasterItem } from '../db';
 import { normalize } from './filter';
 
-export type MasterKind = 'schools' | 'buildings' | 'staff' | 'categories';
+export type MasterKind = 'schools' | 'buildings' | 'staff' | 'categories' | 'vendors';
 
 export const MASTER_LABELS: Record<MasterKind, string> = {
   schools: '学校',
   buildings: '校舎',
   staff: '担当者',
   categories: '分類',
+  vendors: '業者',
 };
 
-/** 記録のどの欄がこのマスタを使っているか */
-const RECORD_FIELD: Record<MasterKind, 'schoolId' | 'buildingId' | 'staffId' | 'categoryId'> = {
+/**
+ * 記録のどの欄がこのマスタを id で使っているか。
+ * 業者は記録に「名前の文字」を保存するので、ここには入らない（削除しても過去の記録は変わらない）。
+ */
+const RECORD_FIELD: Partial<Record<MasterKind, 'schoolId' | 'buildingId' | 'staffId' | 'categoryId'>> = {
   schools: 'schoolId',
   buildings: 'buildingId',
   staff: 'staffId',
   categories: 'categoryId',
 };
+
+/** 記録とid でつながっていて、使用中は削除できないマスタか */
+export function isLinkedMaster(kind: MasterKind): boolean {
+  return RECORD_FIELD[kind] != null;
+}
 
 export class MasterError extends Error {}
 
@@ -86,7 +95,11 @@ export async function setMasterActive(db: AppDB, kind: MasterKind, id: number, a
 
 /** 記録で使われている件数（学校の場合は、その学校の記録の件数） */
 export async function usageCount(db: AppDB, kind: MasterKind, id: number): Promise<number> {
-  return db.records.where(RECORD_FIELD[kind]).equals(id).count();
+  const field = RECORD_FIELD[kind];
+  if (field) return db.records.where(field).equals(id).count();
+  // 業者：同じ名前の記録を数える（表示用）
+  const item = await table(db, kind).get(id);
+  return item ? db.records.filter((r) => r.vendorName === item.name).count() : 0;
 }
 
 /**
@@ -94,8 +107,8 @@ export async function usageCount(db: AppDB, kind: MasterKind, id: number): Promi
  * 学校を削除すると、その学校の校舎も一緒に削除される。
  */
 export async function deleteMaster(db: AppDB, kind: MasterKind, id: number): Promise<void> {
-  await db.transaction('rw', [db.records, db.schools, db.buildings, db.staff, db.categories], async () => {
-    const used = await usageCount(db, kind, id);
+  await db.transaction('rw', [db.records, db.schools, db.buildings, db.staff, db.categories, db.vendors], async () => {
+    const used = isLinkedMaster(kind) ? await usageCount(db, kind, id) : 0;
     if (used > 0)
       throw new MasterError(`記録${used}件で使われているため削除できません。「非表示」にしてください。`);
     if (kind === 'schools') await db.buildings.where('schoolId').equals(id).delete();

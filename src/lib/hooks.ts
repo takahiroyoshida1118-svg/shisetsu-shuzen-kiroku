@@ -27,7 +27,7 @@ export type Route =
   | { name: 'settings' }
   | { name: 'export' }
   | { name: 'backup' }
-  | { name: 'master'; kind: 'schools' | 'staff' | 'categories' }
+  | { name: 'master'; kind: 'schools' | 'staff' | 'categories' | 'vendors' }
   | { name: 'buildings'; schoolId: number };
 
 export function parseRoute(hash: string): Route {
@@ -37,8 +37,8 @@ export function parseRoute(hash: string): Route {
   if (path === '/settings') return { name: 'settings' };
   if (path === '/export') return { name: 'export' };
   if (path === '/settings/backup') return { name: 'backup' };
-  if ((m = path.match(/^\/settings\/(schools|staff|categories)$/)))
-    return { name: 'master', kind: m[1] as 'schools' | 'staff' | 'categories' };
+  if ((m = path.match(/^\/settings\/(schools|staff|categories|vendors)$/)))
+    return { name: 'master', kind: m[1] as 'schools' | 'staff' | 'categories' | 'vendors' };
   if ((m = path.match(/^\/settings\/schools\/(\d+)$/))) return { name: 'buildings', schoolId: Number(m[1]) };
   if ((m = path.match(/^\/r\/(\d+)\/edit$/))) return { name: 'edit', id: Number(m[1]) };
   if ((m = path.match(/^\/r\/(\d+)$/))) return { name: 'detail', id: Number(m[1]) };

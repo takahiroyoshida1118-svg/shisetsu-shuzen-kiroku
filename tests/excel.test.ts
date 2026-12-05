@@ -24,7 +24,7 @@ const names: NameLookup = {
 function rec(id: number, over: Partial<RecordItem> = {}): RecordItem {
   return {
     id, no: `2026-${String(id).padStart(4, '0')}`, fy: 2026, seq: id,
-    occurredAt: '2026-12-01T09:30', schoolId: 1, buildingId: 1, location: '3階 理科室', categoryId: 1,
+    occurredAt: '2026-12-01', schoolId: 1, buildingId: 1, location: '3階 理科室', categoryId: 1,
     urgency: '中', staffId: 1, reporter: '', title: `件名${id}`, situation: '', detail: '',
     vendorContacted: false, vendorName: '', vendorContactDate: '', vendorContact: '', amount: null,
     status: '未対応', completedDate: '', result: '', note: '',
@@ -80,7 +80,7 @@ describe('Excel：記録一覧シート', () => {
     expect(wb.worksheets.map((w) => w.name)).toEqual(['記録一覧', '集計']);
     const ws = wb.getWorksheet('記録一覧')!;
     const h = headers(ws);
-    for (const name of ['管理番号', '発生日時', '学校名', '校舎名', '場所詳細', '分類', '緊急度', '担当者',
+    for (const name of ['管理番号', '発生日', '学校名', '校舎名', '場所詳細', '分類', '緊急度', '担当者',
       '発見者・報告者', '内容', '状況', '詳細', '業者連絡', '業者名', '業者連絡日', '業者担当者・連絡先',
       '見積金額／実費（円）', '対応状況', '完了日', '対応内容・結果', '備考', '写真1', '写真5', '登録日時', '更新日時']) {
       expect(h).toContain(name);
@@ -99,10 +99,10 @@ describe('Excel：記録一覧シート', () => {
 
   it('日付と金額の書式', async () => {
     const ws = (await build(true)).getWorksheet('記録一覧')!;
-    const occurred = ws.getRow(2).getCell(colOf(ws, '発生日時'));
+    const occurred = ws.getRow(2).getCell(colOf(ws, '発生日'));
     expect(occurred.value).toBeInstanceOf(Date);
-    expect(occurred.numFmt).toBe('yyyy/mm/dd hh:mm');
-    expect((occurred.value as Date).toISOString()).toBe('2026-12-01T09:30:00.000Z');
+    expect(occurred.numFmt).toBe('yyyy/mm/dd');
+    expect((occurred.value as Date).toISOString()).toBe('2026-12-01T00:00:00.000Z');
     const done = ws.getRow(3).getCell(colOf(ws, '完了日'));
     expect(done.numFmt).toBe('yyyy/mm/dd');
     const amount = ws.getRow(3).getCell(colOf(ws, '見積金額／実費（円）'));

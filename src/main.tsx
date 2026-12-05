@@ -2,13 +2,14 @@ import { render } from 'preact';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { db } from './db';
-import { seedIfEmpty } from './seed';
+import { ensureVendors, seedIfEmpty } from './seed';
 import { requestPersistentStorage } from './lib/storage';
 import { updateAvailable } from './ui/UpdateBanner';
 import './styles.css';
 
 async function start() {
   await seedIfEmpty(db);
+  await ensureVendors(db);
   render(<App />, document.getElementById('app')!);
 
   // 起動画面（HTMLに書いたもの）をフェードアウト

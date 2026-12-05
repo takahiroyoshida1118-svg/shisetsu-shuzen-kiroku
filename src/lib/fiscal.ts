@@ -1,8 +1,8 @@
 // 年度と管理番号のルール
 
 /**
- * 発生日時から年度を求める（4月始まり）。
- * 例: "2027-02-10T09:00" → 2026, "2026-04-01T00:00" → 2026
+ * 発生日から年度を求める（4月始まり）。
+ * 例: "2027-02-10" → 2026, "2026-04-01" → 2026
  */
 export function fiscalYearOf(dateTime: string): number {
   const year = Number(dateTime.slice(0, 4));

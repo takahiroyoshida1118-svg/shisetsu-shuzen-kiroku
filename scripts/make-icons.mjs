@@ -47,52 +47,86 @@ function encodePNG(w, h, rgb) {
 
 // ---------- 図形 ----------
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
-const BLUE_TOP = hex('#2a6cc4');
-const BLUE_BOTTOM = hex('#164a8c');
+// 背景：インディゴ → シアンのグラデーション（アプリの画面と同じ配色）
+const GRADIENT = [
+  [0, hex('#312e81')],
+  [0.45, hex('#4f46e5')],
+  [0.75, hex('#3b82f6')],
+  [1, hex('#06b6d4')],
+];
 const WHITE = [255, 255, 255];
-const ORANGE = hex('#f39c12');
-const WINDOW = hex('#1e5aa8');
-const BG = hex('#f4f6fa');
+const WRENCH = hex('#4338ca');
+const BG = hex('#f3f4f9');
 
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
-const inRect = (x, y, x0, y0, x1, y1) => x >= x0 && x <= x1 && y >= y0 && y <= y1;
-function inTriangle(px, py, [ax, ay], [bx, by], [cx, cy]) {
-  const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by);
-  const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy);
-  const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay);
-  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+const clamp01 = (t) => Math.max(0, Math.min(1, t));
+
+function gradientAt(u, v) {
+  const t = clamp01(u * 0.5 + v * 0.5);
+  for (let i = 1; i < GRADIENT.length; i++) {
+    const [t1, c1] = GRADIENT[i];
+    const [t0, c0] = GRADIENT[i - 1];
+    if (t <= t1) {
+      let c = mix(c0, c1, (t - t0) / (t1 - t0));
+      // 左上にやわらかい光
+      const g = clamp01(1 - Math.hypot(u - 0.15, v - 0.1) / 0.8);
+      return mix(c, hex('#a5b4fc'), 0.22 * g * g);
+    }
+  }
+  return GRADIENT[GRADIENT.length - 1][1];
+}
+
+// 形の「距離」（0 未満なら形の内側）
+function sdRoundRect(x, y, x0, y0, x1, y1, r) {
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const qx = Math.abs(x - cx) - ((x1 - x0) / 2 - r);
+  const qy = Math.abs(y - cy) - ((y1 - y0) / 2 - r);
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 }
 function distToSegment(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+  const t = clamp01(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy));
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
 
 /** アイコン（0〜1 の座標）上の色。scale < 1 で絵柄を中央に縮める（maskable 用） */
 function iconColor(u, v, scale = 1) {
-  let c = mix(BLUE_TOP, BLUE_BOTTOM, v);
+  const bg = gradientAt(u, v);
   const x = (u - 0.5) / scale + 0.5;
   const y = (v - 0.5) / scale + 0.5;
-  // 建物（屋根＋本体）
-  if (inTriangle(x, y, [0.18, 0.42], [0.5, 0.17], [0.82, 0.42])) c = WHITE;
-  if (inRect(x, y, 0.25, 0.4, 0.75, 0.8)) c = WHITE;
-  // 窓とドア
-  for (const wx of [0.31, 0.45, 0.59]) {
-    for (const wy of [0.47, 0.6]) if (inRect(x, y, wx, wy, wx + 0.1, wy + 0.08)) c = WINDOW;
+  let c = bg;
+
+  // ---- 建物（高い棟＋低い棟）----
+  const building = Math.min(
+    sdRoundRect(x, y, 0.2, 0.18, 0.5, 0.8, 0.045),
+    sdRoundRect(x, y, 0.44, 0.4, 0.76, 0.8, 0.045),
+  );
+  if (building < 0) {
+    c = WHITE;
+    // 窓（くり抜き）
+    const windows = [];
+    for (const wx of [0.26, 0.38]) for (const wy of [0.25, 0.355, 0.46, 0.565]) windows.push([wx, wy, 0.075, 0.06]);
+    for (const wx of [0.555, 0.655]) for (const wy of [0.47, 0.575]) windows.push([wx, wy, 0.06, 0.06]);
+    for (const [wx, wy, ww, wh] of windows) {
+      if (sdRoundRect(x, y, wx, wy, wx + ww, wy + wh, 0.014) < 0) c = bg;
+    }
+    // 入口
+    if (sdRoundRect(x, y, 0.3, 0.68, 0.4, 0.86, 0.02) < 0 && y < 0.8) c = bg;
   }
-  if (inRect(x, y, 0.31, 0.71, 0.41, 0.8)) c = WINDOW;
-  // オレンジの丸に白いチェック
-  const bx = 0.7, by = 0.72, r = 0.165;
-  const d = Math.hypot(x - bx, y - by);
-  if (d < r + 0.025) c = WHITE;
-  if (d < r) {
-    c = ORANGE;
-    const t = 0.03;
-    if (
-      distToSegment(x, y, 0.625, 0.725, 0.68, 0.78) < t ||
-      distToSegment(x, y, 0.68, 0.78, 0.785, 0.66) < t
-    )
-      c = WHITE;
+
+  // ---- 右下の丸いバッジ（スパナ）----
+  const bx = 0.715, by = 0.715, br = 0.175;
+  const db = Math.hypot(x - bx, y - by) - br;
+  if (db < 0.032) c = bg; // 建物との間のすき間
+  if (db < 0) {
+    c = WHITE;
+    // スパナ：柄（カプセル）＋頭（円から口の部分をくり抜く）
+    const hx = bx + 0.05, hy = by - 0.05; // 頭の中心
+    const handle = distToSegment(x, y, bx - 0.09, by + 0.09, hx, hy) - 0.024;
+    const head = Math.hypot(x - hx, y - hy) - 0.06;
+    const jaw = distToSegment(x, y, hx, hy, hx + 0.08, hy - 0.08) - 0.024;
+    const wrench = Math.min(handle, Math.max(head, -jaw));
+    if (wrench < 0) c = WRENCH;
   }
   return c;
 }

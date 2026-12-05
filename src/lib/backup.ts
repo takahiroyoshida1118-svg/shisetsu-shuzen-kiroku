@@ -1,6 +1,7 @@
 // バックアップ（全データと写真を1つの zip にまとめる）と復元
 import { strFromU8, strToU8, unzipSync, zipSync, type Zippable } from 'fflate';
-import type { AppDB, Building, Counter, MasterItem, PhotoKind, RecordItem, Setting } from '../db';
+import { toDateOnly, type AppDB, type Building, type Counter, type MasterItem, type PhotoKind, type RecordItem, type Setting } from '../db';
+import { ensureVendors } from '../seed';
 
 export const BACKUP_APP = 'shisetsu-shuzen';
 export const BACKUP_FORMAT = 1;
@@ -28,6 +29,8 @@ export interface BackupData {
   buildings: Building[];
   staff: MasterItem[];
   categories: MasterItem[];
+  /** v1.1 で追加。古いバックアップには無い */
+  vendors?: MasterItem[];
   counters: Counter[];
   settings: Setting[];
   photos: PhotoEntry[];
@@ -53,7 +56,7 @@ export function backupFileName(now: Date): string {
 export async function createBackup(db: AppDB, appVersion: string, now = Date.now()): Promise<Uint8Array> {
   const data = await db.transaction(
     'r',
-    [db.records, db.photos, db.schools, db.buildings, db.staff, db.categories, db.counters, db.settings],
+    [db.records, db.photos, db.schools, db.buildings, db.staff, db.categories, db.vendors, db.counters, db.settings],
     async () => ({
       records: await db.records.toArray(),
       photos: await db.photos.toArray(),
@@ -61,6 +64,7 @@ export async function createBackup(db: AppDB, appVersion: string, now = Date.now
       buildings: await db.buildings.toArray(),
       staff: await db.staff.toArray(),
       categories: await db.categories.toArray(),
+      vendors: await db.vendors.toArray(),
       counters: await db.counters.toArray(),
       settings: (await db.settings.toArray()).filter((s) => !isTransientSetting(s.key)),
     }),
@@ -87,6 +91,7 @@ export async function createBackup(db: AppDB, appVersion: string, now = Date.now
     buildings: data.buildings,
     staff: data.staff,
     categories: data.categories,
+    vendors: data.vendors,
     counters: data.counters,
     settings: data.settings,
     photos: photoEntries,
@@ -136,11 +141,11 @@ export async function restoreBackup(db: AppDB, parsed: ParsedBackup): Promise<vo
   const { data, photoBlobs } = parsed;
   await db.transaction(
     'rw',
-    [db.records, db.photos, db.schools, db.buildings, db.staff, db.categories, db.counters, db.settings],
+    [db.records, db.photos, db.schools, db.buildings, db.staff, db.categories, db.vendors, db.counters, db.settings],
     async () => {
       await Promise.all([
         db.records.clear(), db.photos.clear(), db.schools.clear(), db.buildings.clear(),
-        db.staff.clear(), db.categories.clear(), db.counters.clear(), db.settings.clear(),
+        db.staff.clear(), db.categories.clear(), db.vendors.clear(), db.counters.clear(), db.settings.clear(),
       ]);
       await db.schools.bulkAdd(data.schools);
       await db.buildings.bulkAdd(data.buildings);
@@ -148,7 +153,9 @@ export async function restoreBackup(db: AppDB, parsed: ParsedBackup): Promise<vo
       await db.categories.bulkAdd(data.categories);
       await db.counters.bulkAdd(data.counters);
       await db.settings.bulkPut(data.settings.filter((s) => !isTransientSetting(s.key)));
-      await db.records.bulkAdd(data.records);
+      if (Array.isArray(data.vendors)) await db.vendors.bulkAdd(data.vendors);
+      // v1.0 のバックアップの発生日時（日時）は、発生日（日付だけ）に直して入れる
+      await db.records.bulkAdd(data.records.map((r) => ({ ...r, occurredAt: toDateOnly(r.occurredAt) })));
       await db.photos.bulkAdd(
         data.photos.map((p) => ({
           id: p.id,
@@ -164,6 +171,8 @@ export async function restoreBackup(db: AppDB, parsed: ParsedBackup): Promise<vo
       await db.settings.put({ key: LAST_BACKUP_KEY, value: data.exportedAt });
     },
   );
+  // 業者の一覧が入っていない古いバックアップなら、初期の業者一覧を入れる
+  await ensureVendors(db);
 }
 
 /** バックアップを保存できたら日時を記録する */

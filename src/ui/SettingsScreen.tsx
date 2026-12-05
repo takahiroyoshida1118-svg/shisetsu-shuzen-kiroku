@@ -24,6 +24,7 @@ export function SettingsScreen() {
     schools: await db.schools.count(),
     staff: await db.staff.count(),
     categories: await db.categories.count(),
+    vendors: await db.vendors.count(),
     records: await db.records.count(),
     lastBackupAt: await getLastBackupAt(db),
   }));
@@ -64,7 +65,7 @@ export function SettingsScreen() {
         <h2>マスタ設定</h2>
         <p class="muted">入力時の選択肢を追加・編集・並べ替えできます。</p>
         <div class="menu-list">
-          {(['schools', 'staff', 'categories'] as MasterKind[]).map((k) => (
+          {(['schools', 'staff', 'categories', 'vendors'] as MasterKind[]).map((k) => (
             <button type="button" key={k} class="menu-item" onClick={() => navigate(`/settings/${k}`)}>
               <span>
                 {k === 'schools' ? '学校・校舎' : MASTER_LABELS[k]}

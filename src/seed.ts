@@ -24,6 +24,35 @@ export const INITIAL_CATEGORIES = [
   '外構・植栽', '消防・防災', 'ICT・通信', '什器・備品', 'その他',
 ];
 
+/** 業者名の選択肢（「設定」→「業者」で追加・名前変更・並べ替えできる） */
+export const INITIAL_VENDORS = [
+  '和光産業株式会社',
+  '丸調空調設備株式会社',
+  '関東電気保安協会',
+  'ALSOK株式会社',
+  'セコム株式会社',
+  '株式会社金港スポーツ',
+  '株式会社東海建物',
+  '有限会社ワイズ電気',
+];
+
+const VENDORS_SEEDED_KEY = 'vendorsSeeded';
+
+/**
+ * 業者の選択肢を、最初の1回だけ登録する。
+ * （v1.0 から更新した場合も、ここで登録される。ユーザーが全部消しても再登録はしない）
+ */
+export async function ensureVendors(db: AppDB): Promise<boolean> {
+  return db.transaction('rw', [db.vendors, db.settings], async () => {
+    if (await db.settings.get(VENDORS_SEEDED_KEY)) return false;
+    if ((await db.vendors.count()) === 0) {
+      await db.vendors.bulkAdd(INITIAL_VENDORS.map((name, i) => ({ name, order: i, active: true })));
+    }
+    await db.settings.put({ key: VENDORS_SEEDED_KEY, value: true });
+    return true;
+  });
+}
+
 export const DEFAULT_SETTINGS = {
   /** 発生からこの日数以上「未完了」なら強調 */
   overdueDays: 30,

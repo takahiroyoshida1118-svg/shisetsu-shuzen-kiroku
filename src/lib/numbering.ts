@@ -3,7 +3,7 @@ import type { AppDB } from '../db';
 import { fiscalYearOf, formatRecordNo } from './fiscal';
 
 /**
- * 発生日時の年度で次の管理番号を確保する。
+ * 発生日の年度で次の管理番号を確保する。
  * 必ず db.counters を含むトランザクションの中で呼ぶこと（番号の重複を防ぐため）。
  * 一度使った番号は、記録を削除しても再利用しない。
  */

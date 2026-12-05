@@ -37,7 +37,7 @@ export interface RecordItem {
   fy: number;
   /** 年度内の連番 */
   seq: number;
-  /** 発生日時 "YYYY-MM-DDTHH:mm"（端末の現地時刻） */
+  /** 発生日 "YYYY-MM-DD"（v1.0 では "YYYY-MM-DDTHH:mm" だったものを v2 で日付だけに移行） */
   occurredAt: string;
   schoolId: number;
   buildingId: number;
@@ -92,6 +92,11 @@ export interface Counter {
 
 export const DB_NAME = 'shisetsu-shuzen';
 
+/** "2026-12-01T09:30" → "2026-12-01"（すでに日付だけならそのまま） */
+export function toDateOnly(s: string): string {
+  return (s ?? '').slice(0, 10);
+}
+
 export class AppDB extends Dexie {
   records!: Table<RecordItem, number>;
   photos!: Table<Photo, number>;
@@ -99,6 +104,8 @@ export class AppDB extends Dexie {
   buildings!: Table<Building, number>;
   staff!: Table<MasterItem, number>;
   categories!: Table<MasterItem, number>;
+  /** 業者名の選択肢（記録には名前の文字そのものを保存する） */
+  vendors!: Table<MasterItem, number>;
   settings!: Table<Setting, string>;
   counters!: Table<Counter, number>;
 
@@ -115,6 +122,19 @@ export class AppDB extends Dexie {
       settings: 'key',
       counters: 'fy',
     });
+    // v2：業者マスタを追加。発生日時を発生日（日付だけ）に変更
+    this.version(2)
+      .stores({ vendors: '++id, order' })
+      .upgrade(async (tx) => {
+        await tx.table('records').toCollection().modify((r: RecordItem) => {
+          r.occurredAt = toDateOnly(r.occurredAt);
+        });
+        // 入力途中の一時保存も同じように直す
+        await tx.table('settings').toCollection().modify((s: Setting) => {
+          const v = s.value as { form?: { occurredAt?: string } } | undefined;
+          if (s.key.startsWith('draft:') && v?.form?.occurredAt) v.form.occurredAt = toDateOnly(v.form.occurredAt);
+        });
+      });
   }
 }
 

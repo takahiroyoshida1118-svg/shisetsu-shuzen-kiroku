@@ -1,7 +1,7 @@
 // 記録の登録・更新・削除と、入力チェック
 import type { AppDB, Photo, PhotoKind, RecordItem, Status, Urgency } from '../db';
 import { STATUSES, URGENCIES } from '../db';
-import { nowLocalDateTime } from '../lib/fiscal';
+import { todayLocalDate } from '../lib/fiscal';
 import { takeNextNumber } from '../lib/numbering';
 
 /** 入力フォームの中身（未選択は 0 や ''、金額は入力された文字のまま） */
@@ -44,7 +44,7 @@ export type FieldName = keyof RecordForm | 'photos';
 
 /** 画面に表示する項目名 */
 export const FIELD_LABELS: Record<FieldName, string> = {
-  occurredAt: '発生日時',
+  occurredAt: '発生日',
   schoolId: '学校名',
   buildingId: '校舎名',
   location: '場所詳細',
@@ -69,7 +69,7 @@ export const FIELD_LABELS: Record<FieldName, string> = {
 
 export function emptyForm(staffId = 0): RecordForm {
   return {
-    occurredAt: nowLocalDateTime(),
+    occurredAt: todayLocalDate(),
     schoolId: 0,
     buildingId: 0,
     location: '',
@@ -94,7 +94,7 @@ export function emptyForm(staffId = 0): RecordForm {
 
 export function formFromRecord(r: RecordItem): RecordForm {
   return {
-    occurredAt: r.occurredAt,
+    occurredAt: r.occurredAt.slice(0, 10),
     schoolId: r.schoolId,
     buildingId: r.buildingId,
     location: r.location,
@@ -143,8 +143,8 @@ export function validateForm(f: RecordForm, photos: FormPhoto[] = []): FieldErro
   };
 
   if (!f.occurredAt) need('occurredAt', false);
-  else if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(f.occurredAt))
-    errors.push({ field: 'occurredAt', message: '発生日時の形式が正しくありません' });
+  else if (!/^\d{4}-\d{2}-\d{2}/.test(f.occurredAt))
+    errors.push({ field: 'occurredAt', message: '発生日の形式が正しくありません' });
   choose('schoolId', f.schoolId > 0);
   choose('buildingId', f.buildingId > 0);
   choose('categoryId', f.categoryId > 0);
@@ -167,7 +167,7 @@ type RecordFields = Omit<RecordItem, 'id' | 'no' | 'fy' | 'seq' | 'createdAt' | 
 export function toRecordFields(f: RecordForm): RecordFields {
   const t = (s: string) => s.trim();
   return {
-    occurredAt: f.occurredAt.slice(0, 16),
+    occurredAt: f.occurredAt.slice(0, 10),
     schoolId: f.schoolId,
     buildingId: f.buildingId,
     location: t(f.location),
@@ -233,7 +233,7 @@ export async function createRecord(
   });
 }
 
-/** 更新。管理番号は変わらない（発生日時の年度を変えても番号はそのまま） */
+/** 更新。管理番号は変わらない（発生日の年度を変えても番号はそのまま） */
 export async function updateRecord(
   db: AppDB,
   id: number,

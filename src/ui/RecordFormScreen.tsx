@@ -24,6 +24,8 @@ import { useLive } from '../lib/hooks';
 import { PhotoEditor } from './PhotoEditor';
 import { showToast } from './Toast';
 
+const OTHER = '__other__';
+
 export function RecordFormScreen({ id }: { id?: number }) {
   const isEdit = id != null;
   const key = draftKey(id);
@@ -39,6 +41,8 @@ export function RecordFormScreen({ id }: { id?: number }) {
   const [triedSubmit, setTriedSubmit] = useState(false);
   const [saving, setSaving] = useState(false);
   const [completedHint, setCompletedHint] = useState(false);
+  /** 業者名で「その他（自由入力）」を選んだか */
+  const [vendorOther, setVendorOther] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
 
   // ---- 最初の読み込み：一時保存があればそれを、なければ記録（または空のフォーム）を表示 ----
@@ -57,7 +61,7 @@ export function RecordFormScreen({ id }: { id?: number }) {
       if (cancelled) return;
       if (rec) setRecordNo(rec.no);
       if (draft) {
-        setForm(draft.form);
+        setForm({ ...draft.form, occurredAt: draft.form.occurredAt.slice(0, 10) });
         setPhotos(draft.photos);
         setRestored(true);
         setDirty(true);
@@ -155,6 +159,7 @@ export function RecordFormScreen({ id }: { id?: number }) {
       setRestored(false);
       setTriedSubmit(false);
       setCompletedHint(false);
+      setVendorOther(false);
       window.scrollTo(0, 0);
     }
   }
@@ -168,6 +173,11 @@ export function RecordFormScreen({ id }: { id?: number }) {
   }
 
   const buildings = masters.buildings.filter((b) => b.schoolId === form.schoolId);
+
+  // 業者名：設定の「業者」の一覧から選ぶ。一覧にない名前は「その他（自由入力）」
+  const vendorNames = masters.vendors.filter((v) => v.active).map((v) => v.name);
+  const showVendorOther = vendorOther || (form.vendorName !== '' && !vendorNames.includes(form.vendorName));
+  const otherVendors = vendors.filter((v) => !vendorNames.includes(v));
 
   return (
     <form onSubmit={submit} noValidate>
@@ -206,7 +216,10 @@ export function RecordFormScreen({ id }: { id?: number }) {
       <section class="card">
         <h2>発生</h2>
         <Field name="occurredAt" required error={errorOf('occurredAt')}>
-          <input type="datetime-local" value={form.occurredAt} onInput={(e) => set('occurredAt', e.currentTarget.value)} />
+          <div class="row">
+            <input type="date" value={form.occurredAt} onInput={(e) => set('occurredAt', e.currentTarget.value)} />
+            <button type="button" class="btn btn-small btn-outline" onClick={() => set('occurredAt', todayLocalDate())}>今日</button>
+          </div>
         </Field>
         <Field name="schoolId" required error={errorOf('schoolId')}>
           <select
@@ -236,7 +249,7 @@ export function RecordFormScreen({ id }: { id?: number }) {
           </select>
         </Field>
         <Field name="location" error={errorOf('location')}>
-          <input type="text" value={form.location} placeholder="例：3階 理科室" onInput={(e) => set('location', e.currentTarget.value)} />
+          <input type="text" value={form.location} placeholder="例：SB階 機械室" onInput={(e) => set('location', e.currentTarget.value)} />
         </Field>
         <Field name="categoryId" required error={errorOf('categoryId')}>
           <select value={form.categoryId} onChange={(e) => set('categoryId', Number(e.currentTarget.value))}>
@@ -270,7 +283,7 @@ export function RecordFormScreen({ id }: { id?: number }) {
       <section class="card">
         <h2>内容</h2>
         <Field name="title" required error={errorOf('title')} hint="件名にあたる部分です">
-          <input type="text" value={form.title} placeholder="例：理科室の照明が点かない" onInput={(e) => set('title', e.currentTarget.value)} />
+          <input type="text" value={form.title} placeholder="例：冷温水発生機の異音" onInput={(e) => set('title', e.currentTarget.value)} />
         </Field>
         <Field name="situation" error={errorOf('situation')}>
           <textarea rows={3} value={form.situation} onInput={(e) => set('situation', e.currentTarget.value)} />
@@ -293,11 +306,43 @@ export function RecordFormScreen({ id }: { id?: number }) {
         </Field>
         {form.vendorContacted && (
           <>
-            <Field name="vendorName" required error={errorOf('vendorName')} hint={vendors.length ? '過去の業者名から選べます' : undefined}>
-              <input type="text" list="vendor-list" value={form.vendorName} onInput={(e) => set('vendorName', e.currentTarget.value)} />
-              <datalist id="vendor-list">
-                {vendors.map((v) => <option key={v} value={v} />)}
-              </datalist>
+            <Field name="vendorName" required group error={errorOf('vendorName')}>
+              <select
+                aria-label="業者名"
+                value={showVendorOther ? OTHER : form.vendorName}
+                onChange={(e) => {
+                  const v = e.currentTarget.value;
+                  if (v === OTHER) {
+                    setVendorOther(true);
+                    set('vendorName', '');
+                  } else {
+                    setVendorOther(false);
+                    set('vendorName', v);
+                  }
+                }}
+              >
+                <option value="">選んでください</option>
+                {vendorNames.map((v) => (
+                  <option key={v} value={v}>{v}</option>
+                ))}
+                <option value={OTHER}>その他（自由入力）</option>
+              </select>
+              {showVendorOther && (
+                <>
+                  <input
+                    type="text"
+                    class="sub-input"
+                    list="vendor-list"
+                    aria-label="業者名（自由入力）"
+                    placeholder="業者名を入力"
+                    value={form.vendorName}
+                    onInput={(e) => set('vendorName', e.currentTarget.value)}
+                  />
+                  <datalist id="vendor-list">
+                    {otherVendors.map((v) => <option key={v} value={v} />)}
+                  </datalist>
+                </>
+              )}
             </Field>
             <Field name="vendorContactDate" error={errorOf('vendorContactDate')}>
               <div class="row">

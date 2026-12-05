@@ -88,7 +88,7 @@ export function matchesFilter(r: RecordItem, f: ListFilter, names?: NameLookup):
   return true;
 }
 
-/** 絞り込んで、発生日時の新しい順に並べる */
+/** 絞り込んで、発生日の新しい順（同じ日なら登録の新しい順）に並べる */
 export function applyFilter(records: RecordItem[], f: ListFilter, names?: NameLookup): RecordItem[] {
   return records
     .filter((r) => matchesFilter(r, f, names))

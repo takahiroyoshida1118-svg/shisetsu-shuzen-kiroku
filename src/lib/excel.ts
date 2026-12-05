@@ -77,7 +77,7 @@ export async function buildWorkbook(input: ExportInput): Promise<ArrayBuffer> {
   type Col = { header: string; width: number; get: (r: RecordItem) => unknown; fmt?: string; wrap?: boolean; center?: boolean };
   const cols: Col[] = [
     { header: '管理番号', width: 11, get: (r) => r.no, center: true },
-    { header: '発生日時', width: 17, get: (r) => toExcelDate(r.occurredAt), fmt: 'yyyy/mm/dd hh:mm' },
+    { header: '発生日', width: 12, get: (r) => toExcelDate(r.occurredAt.slice(0, 10)), fmt: 'yyyy/mm/dd' },
     { header: '学校名', width: 22, get: (r) => names.schoolName(r.schoolId), wrap: true },
     { header: '校舎名', width: 12, get: (r) => names.buildingName(r.buildingId), wrap: true },
     { header: '場所詳細', width: 16, get: (r) => r.location, wrap: true },

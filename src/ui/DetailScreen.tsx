@@ -9,7 +9,6 @@ import { deleteRecord, loadPhotos } from '../data/records';
 import { navigate, useLive } from '../lib/hooks';
 import { showToast } from './Toast';
 
-const fmtDateTime = (s: string) => (s ? s.replace('T', ' ').replaceAll('-', '/') : '');
 const fmtDate = (s: string) => (s ? s.replaceAll('-', '/') : '');
 const fmtStamp = (ms: number) => {
   const d = new Date(ms);
@@ -41,7 +40,7 @@ export function DetailScreen({ id }: { id: number }) {
   }
 
   const rows: [string, string][] = [
-    ['発生日時', fmtDateTime(r.occurredAt)],
+    ['発生日', fmtDate(r.occurredAt.slice(0, 10))],
     ['学校名', masters.schoolName(r.schoolId)],
     ['校舎名', masters.buildingName(r.buildingId)],
     ['場所詳細', r.location],
